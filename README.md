@@ -6,6 +6,10 @@ An unofficial Swift client for the [Anthropic API](https://docs.anthropic.com), 
 
 This project is not affiliated with or endorsed by Anthropic.
 
+## In production
+
+Quiver, an upcoming application by Entremission Inc., uses this client in production. That is a good indication that the client can power a harness tool as it is.
+
 ## Requirements
 
 - Swift 6.2 or later
@@ -168,7 +172,7 @@ let options = AnthropicClient.RequestOptions(betas: ["some-beta"], timeout: .sec
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Pull requests that add features are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for what to do before opening one.
 
 ## License
 

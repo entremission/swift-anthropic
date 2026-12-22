@@ -2,15 +2,17 @@
 
 **With a Bedrock API key, no code has to be built.** Give the client Bedrock's address, the key and a Bedrock model ID. Signing requests with AWS credentials (IAM roles, access keys) isn't built in; see [below](#signing-with-aws-credentials).
 
-What was checked, in December 2026:
+What was checked on 2026-12-22, with a Bedrock API key in `us-east-1`, on macOS:
 
-- Both endpoints received this package's requests and answered a made-up key with an authentication error, which the client decoded.
-- **No request has succeeded on Bedrock yet**, because no AWS account was available. Do the [first check](#first-check) before relying on it.
+- **`bedrock-runtime`** with `global.anthropic.claude-haiku-5-5`: `create`, `stream`, two parallel tool calls with their results sent back, and summarized thinking followed by a tool call and the next turn.
+- **`bedrock-mantle`** with `anthropic.claude-haiku-4-5`: `create`, `stream`, the tool calls and `countTokens`. Thinking was checked with `anthropic.claude-sonnet-5`, because Haiku 4.5 rejects adaptive thinking.
+- Errors on both: a wrong key, and a model that doesn't exist.
+- Not checked: signing with AWS credentials.
 - The rest comes from the documentation of [Anthropic](https://platform.claude.com/docs/en/build-with-claude/claude-in-amazon-bedrock) and [AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-messages-api.html), and from the Anthropic Python SDK 2.24.0.
 
 ## With an API key
 
-1. In the AWS console, get access to the model and generate a [Bedrock API key](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html). For `bedrock-mantle`, its IAM identity needs `bedrock-mantle:CallWithBearerToken` and `bedrock-mantle:CreateInference`.
+1. In the AWS console, get access to the model and generate a [Bedrock API key](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html). For `bedrock-mantle`, its IAM identity needs `bedrock-mantle:CallWithBearerToken` and `bedrock-mantle:CreateInference`, and `bedrock-mantle:CountTokens` to count tokens.
 2. Put the key in `AWS_BEARER_TOKEN_BEDROCK`, the name AWS uses. This package doesn't read that variable itself.
 3. Create the client:
 
@@ -22,10 +24,10 @@ let environment = ProcessInfo.processInfo.environment
 let region = environment["AWS_REGION"] ?? "us-east-1"
 let client = try AnthropicClient(
     apiKey: environment["AWS_BEARER_TOKEN_BEDROCK"] ?? "",
-    baseURL: URL(string: "https://bedrock-mantle.\(region).api.aws/anthropic"))
+    baseURL: URL(string: "https://bedrock-runtime.\(region).amazonaws.com/anthropic"))
 
 let params = MessageCreateParams(
-    model: "anthropic.claude-haiku-5-5", messages: [.user(text: "Hello, Claude")], maxTokens: 100)
+    model: "global.anthropic.claude-haiku-5-5", messages: [.user(text: "Hello, Claude")], maxTokens: 100)
 print(try await client.messages.create(params).text)
 ```
 
@@ -38,11 +40,23 @@ Streaming, tools and thinking use the same calls as in [EXAMPLES.md](EXAMPLES.md
 | | `bedrock-mantle` | `bedrock-runtime` |
 |---|---|---|
 | Base URL | `https://bedrock-mantle.{region}.api.aws/anthropic` | `https://bedrock-runtime.{region}.amazonaws.com/anthropic` |
-| Model ID | `anthropic.claude-haiku-5-5` | With a routing prefix: `global.anthropic.claude-haiku-5-5` |
+| Model ID | `anthropic.claude-haiku-4-5` | With a routing prefix: `global.anthropic.claude-haiku-5-5` |
 | `messages.create`, `messages.stream` | Yes | Yes |
-| `messages.countTokens` | Yes | No: it throws `AnthropicError.decoding` |
-| Newest models | Not all; Opus 5.6 isn't in Anthropic's list for it | More of them, including Opus 5.6 |
+| `messages.countTokens` | Yes, with the `bedrock-mantle:CountTokens` permission | No: it throws `AnthropicError.decoding` |
+| Newest models | Not all. In December 2026 it had no Haiku 5.5 and no Opus 5.6 | More of them, including Haiku 5.5 |
 | Request ID of an error | `error.requestID` | `error.headers["x-amzn-requestid"]` |
+| Request ID of a stream | `stream.requestID` | None: `stream.requestID` is nil |
+| A wrong key | 401, `.authentication` | 403, `.permissionDenied` |
+| An unknown model | 404, `.notFound` | 400, `.badRequest` |
+
+To see which models `bedrock-mantle` offers, list them. The list is outside the `/anthropic` path, so it needs a client of its own:
+
+```swift
+let mantle = try AnthropicClient(
+    apiKey: environment["AWS_BEARER_TOKEN_BEDROCK"] ?? "",
+    baseURL: URL(string: "https://bedrock-mantle.\(region).api.aws"))
+let models: JSONValue = try await mantle.send("GET", "/v1/models")
+```
 
 Anthropic's page for the Messages API on Bedrock describes `bedrock-mantle`. AWS recommends `bedrock-runtime` for new applications. Choose by the model you need, and by whether you count tokens.
 
@@ -54,7 +68,32 @@ Anthropic's page for the Messages API on Bedrock describes `bedrock-mantle`. AWS
 - **Not available on `bedrock-mantle`:** images and documents by URL or file ID, server tools such as web search and code execution, and the models, files and batches endpoints. Send images as base64.
 - **API version:** the client sends `anthropic-version: 2026-10-21`. Anthropic says that models numbered 4.6 or lower on `bedrock-runtime` don't support it. For those, try `headers: ["anthropic-version": "2023-06-01"]`, the value in AWS's examples. This is untested here.
 - **Expiring keys:** a short-term key lasts at most 12 hours, and a client's key can't be changed. Create a new client with the new key; clients are cheap and share connections.
-- **Stream request IDs:** `stream.requestID` can be nil, because it reads the header that Anthropic's own API sends.
+- **Stream request IDs:** on `bedrock-runtime`, `stream.requestID` is nil, because it reads the header that Anthropic's own API sends.
+- **Thinking:** models differ. Haiku 4.5 answers `thinking: adaptive` with a 400.
+
+## Token counting is optional
+
+Nothing else in the client depends on `countTokens`, so a harness can work without it. Where it isn't available, only that call fails:
+
+- On `bedrock-runtime` it throws `AnthropicError.decoding`.
+- On `bedrock-mantle`, a key without `bedrock-mantle:CountTokens` gets a 403: `AnthropicError.status` with the kind `.permissionDenied`.
+
+Treat both as "not available here", and stop calling it:
+
+```swift
+/// Returns nil where the endpoint or the key doesn't allow counting.
+func inputTokens(_ params: MessageCountTokensParams) async throws -> Int? {
+    do {
+        return try await client.messages.countTokens(params).inputTokens
+    } catch AnthropicError.status(let error) where error.kind == .permissionDenied {
+        return nil
+    } catch AnthropicError.decoding {
+        return nil
+    }
+}
+```
+
+Without it, use the `usage` of each reply. Its `inputTokens`, `cacheCreationInputTokens` and `cacheReadInputTokens` add up to the size of the request that was just sent, which is enough to follow a conversation as it grows. What is lost is the size of a request before it is sent.
 
 ## Signing with AWS credentials
 
@@ -97,7 +136,7 @@ Because this package has no dependencies, signing belongs in a separate package 
 
 ## First check
 
-With a real key, confirm each of these on the endpoint you chose:
+With your own key, confirm each of these on the endpoint and model you chose:
 
 1. `create` returns text.
 2. `stream` delivers text in pieces and ends with `.messageStop`.
@@ -105,5 +144,3 @@ With a real key, confirm each of these on the endpoint you chose:
 4. Thinking with `display: .summarized` has text, and the next turn accepts it.
 5. `countTokens` works, on `bedrock-mantle`.
 6. A wrong key gives `AnthropicError.status`.
-
-Then update the note at the top of this file.

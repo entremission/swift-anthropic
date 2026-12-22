@@ -236,7 +236,7 @@ In the Python checkout:
 ## Next steps
 
 1. Run on a physical iPhone or iPad, and on macOS 26 and iOS 26.
-2. Try a real request on Amazon Bedrock, following `BEDROCK.md`. A made-up key got the expected errors from both endpoints.
+2. Decide whether to build request signing for Amazon Bedrock. With an API key, `BEDROCK.md` was checked on both endpoints on 2026-12-22.
 3. Add continuous integration, on macOS and Linux.
 4. Add typed `models`, `batches` and `files` if a harness needs them. The generator's `ROOTS` decides which types exist.
 

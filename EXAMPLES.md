@@ -172,6 +172,8 @@ let count = try await client.messages.countTokens(
 print(count.inputTokens)
 ```
 
+On Amazon Bedrock it isn't always available. [BEDROCK.md](BEDROCK.md#token-counting-is-optional) shows how to do without it.
+
 ## Streaming
 
 ### Every event

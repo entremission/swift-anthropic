@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Unofficial Swift client for the Anthropic API, ported from the Anthropic Python SDK. `PORTING.md` has the status, research on the Python SDK, decisions and next steps. Read it before starting new work, and update it when any of those change. `EXAMPLES.md` documents every public interface: update it with the API, and compile and run what you change. `MACOS-VERIFICATION.md` is for checking on a Mac, and `BEDROCK.md` for Amazon Bedrock.
+Unofficial Swift client for the Anthropic API, ported from the Anthropic Python SDK. `PORTING.md` has the status, research on the Python SDK, decisions and next steps. Read it before starting new work, and update it when any of those change. `EXAMPLES.md` documents every public interface: update it with the API, and compile and run what you change. `BEDROCK.md` is for Amazon Bedrock.
 
 ## Commands
 

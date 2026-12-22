@@ -13,7 +13,6 @@ Before opening a pull request:
 
 - Run the formatter, the linter and the tests. All must pass without warnings.
 - Add tests for changed behaviour. Tests must not call the real API.
-- Add a line to `CHANGELOG.md` if users will notice the change.
 - Don't edit `Sources/Anthropic/Generated` by hand. Change `Scripts/generate_types.py` and run it, which needs Python 3 and a checkout of the Anthropic Python SDK.
 - Don't add dependencies without discussing it in an issue first.
 

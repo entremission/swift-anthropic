@@ -1,0 +1,9 @@
+swift-anthropic
+Copyright 2026 Dylan Neild
+
+This is an unofficial client. It is not affiliated with or endorsed by Anthropic.
+
+It is based in part on the Anthropic Python SDK
+(https://github.com/anthropics/anthropic-sdk-python),
+Copyright 2023 Anthropic, PBC, licensed under the Apache License, Version 2.0.
+The streaming transcripts in Tests/AnthropicTests/Fixtures are copied from it.

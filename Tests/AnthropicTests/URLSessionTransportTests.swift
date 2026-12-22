@@ -123,9 +123,46 @@ import Testing
             )
         }
         let client = try client(server.url)
-        await #expect(throws: AnthropicError.self) {
+        await #expect {
             _ = try await client.send("POST", "/", body: 1 as JSONValue, as: JSONValue.self)
+        } throws: {
+            if case AnthropicError.status(let error) = $0 { error.status == 307 } else { false }
         }
         #expect(requests.values.isEmpty)
+    }
+
+    /// Foundation can drop the body or the authorization header when it follows a redirect itself.
+    @Test func redirectWithinTheOriginKeepsTheRequest() async throws {
+        let requests = Recorder<String>()
+        let server = LocalServer {
+            requests.add($0.request)
+            if $0.request.hasPrefix("POST /old ") {
+                $0.write(
+                    "HTTP/1.1 307 Temporary Redirect\r\nLocation: /new\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                )
+            } else {
+                $0.write("HTTP/1.1 200 OK\r\nContent-Length: 1\r\nConnection: close\r\n\r\n1")
+            }
+        }
+        let response: JSONValue = try await client(server.url).send("POST", "/old", body: ["a": 1] as JSONValue)
+        #expect(response == 1)
+        let followed = try #require(requests.values.last)
+        #expect(followed.hasPrefix("POST /new "))
+        #expect(followed.lowercased().contains("\r\nauthorization: bearer key\r\n"))
+        #expect(followed.hasSuffix(#"{"a":1}"#))
+    }
+
+    static let silence = ProcessInfo.processInfo.environment["ANTHROPIC_TEST_SILENCE"].flatMap(UInt32.init)
+
+    /// Shows that the request's timeout applies, and not the session's default of 60 seconds.
+    ///
+    /// Off by default because it is slow. Run it with `ANTHROPIC_TEST_SILENCE=75`.
+    @Test(.enabled(if: silence != nil), .timeLimit(.minutes(5))) func longSilenceIsAllowed() async throws {
+        let seconds = try #require(Self.silence)
+        let server = LocalServer {
+            sleep(seconds)
+            $0.write("HTTP/1.1 200 OK\r\nContent-Length: 1\r\nConnection: close\r\n\r\n1")
+        }
+        #expect(try await client(server.url).send("GET", "/", as: JSONValue.self) == 1)
     }
 }

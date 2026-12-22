@@ -30,6 +30,37 @@ public final class URLSessionTransport: HTTPTransport {
     }
 
     public func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        var request = request
+        var response = try await sendOnce(request)
+        for _ in 0..<10 {
+            guard let url = Self.redirect(of: request, by: response) else { break }
+            request.url = url
+            response = try await sendOnce(request)
+        }
+        return response
+    }
+
+    /// Where to repeat a request, or nil if the response is final.
+    ///
+    /// `URLSession` could follow redirects itself, but on Linux it then sends an empty body.
+    private static func redirect(of request: HTTPRequest, by response: HTTPResponse) -> URL? {
+        switch response.status {
+        case 307, 308: break
+        case 301, 302: guard request.method == "GET" else { return nil }
+        default: return nil
+        }
+        guard let location = response.headers["location"],
+            let url = URL(string: location, relativeTo: request.url)?.absoluteURL
+        else { return nil }
+        return origin(url) == origin(request.url) ? url : nil
+    }
+
+    private static func origin(_ url: URL) -> [String?] {
+        let scheme = url.scheme?.lowercased()
+        return [scheme, url.host?.lowercased(), String(url.port ?? (scheme == "https" ? 443 : 80))]
+    }
+
+    private func sendOnce(_ request: HTTPRequest) async throws -> HTTPResponse {
         try Task.checkCancellation()
 
         var urlRequest = URLRequest(url: request.url)
@@ -155,12 +186,7 @@ private final class SessionDelegate: NSObject, URLSessionDataDelegate, Sendable 
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
     ) {
-        func origin(_ url: URL?) -> [String?] {
-            let scheme = url?.scheme?.lowercased()
-            let port = url?.port ?? (scheme == "https" ? 443 : 80)
-            return [scheme, url?.host?.lowercased(), String(port)]
-        }
-        completionHandler(origin(task.originalRequest?.url) == origin(request.url) ? request : nil)
+        completionHandler(nil)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {

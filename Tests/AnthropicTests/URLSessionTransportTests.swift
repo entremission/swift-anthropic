@@ -151,18 +151,21 @@ import Testing
         #expect(followed.lowercased().contains("\r\nauthorization: bearer key\r\n"))
         #expect(followed.hasSuffix(#"{"a":1}"#))
     }
+}
 
-    static let silence = ProcessInfo.processInfo.environment["ANTHROPIC_TEST_SILENCE"].flatMap(UInt32.init)
+private let silence = ProcessInfo.processInfo.environment["ANTHROPIC_TEST_SILENCE"].flatMap(UInt32.init)
 
-    /// Shows that the request's timeout applies, and not the session's default of 60 seconds.
-    ///
-    /// Off by default because it is slow. Run it with `ANTHROPIC_TEST_SILENCE=75`.
-    @Test(.enabled(if: silence != nil), .timeLimit(.minutes(5))) func longSilenceIsAllowed() async throws {
-        let seconds = try #require(Self.silence)
-        let server = LocalServer {
-            sleep(seconds)
-            $0.write("HTTP/1.1 200 OK\r\nContent-Length: 1\r\nConnection: close\r\n\r\n1")
-        }
-        #expect(try await client(server.url).send("GET", "/", as: JSONValue.self) == 1)
+/// Shows that the request's timeout applies, and not the session's default of 60 seconds.
+///
+/// Off by default because it is slow. Run it with `ANTHROPIC_TEST_SILENCE=75`. It is outside the suite because the
+/// suite's shorter time limit would take precedence over its own.
+@Test(.enabled(if: silence != nil), .timeLimit(.minutes(5))) func longSilenceIsAllowed() async throws {
+    let seconds = try #require(silence)
+    let server = LocalServer {
+        sleep(seconds)
+        $0.write("HTTP/1.1 200 OK\r\nContent-Length: 1\r\nConnection: close\r\n\r\n1")
     }
+    let client = try AnthropicClient(
+        apiKey: "key", baseURL: server.url, maxRetries: 0, transport: URLSessionTransport(), environment: [:])
+    #expect(try await client.send("GET", "/", as: JSONValue.self) == 1)
 }

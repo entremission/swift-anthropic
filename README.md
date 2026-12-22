@@ -21,11 +21,11 @@ A sandboxed macOS app needs the outgoing network entitlement, `com.apple.securit
 
 ## Installation
 
-There is no release yet. Add a local checkout to your `Package.swift`:
+Add the package to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(path: "../swift-anthropic")
+    .package(url: "https://github.com/entremission/swift-anthropic.git", from: "0.1.0")
 ],
 targets: [
     .target(

@@ -11,3 +11,4 @@
 - `AnthropicError` and `APIStatusError`.
 - `HTTPTransport`, with a `URLSession` implementation for Linux and Apple platforms.
 - `JSONValue` for untyped JSON.
+- Fixed: `send` and `stream` stopped the process when a path had a query, a space, a `%` or a non-ASCII character.

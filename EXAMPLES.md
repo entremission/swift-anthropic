@@ -547,6 +547,8 @@ print(events.requestID ?? "none")
 for try await event in events { print(event["type"]?.stringValue ?? "") }
 ```
 
+A path starts with a slash and may carry its own query. Characters that a URL can't hold are percent-encoded, and a path that names another host throws `AnthropicError.configuration`.
+
 `stream` returns an `EventStream`, which decodes each server-sent event. It doesn't check that the reply is complete; `messages.stream` does.
 
 ## Transports

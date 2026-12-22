@@ -48,6 +48,31 @@ import Testing
         #expect(String(decoding: request.body ?? Data(), as: UTF8.self) == #"{"a":"é/","b":[1,2.5,null],"model":"m"}"#)
     }
 
+    @Test(arguments: [
+        ("/v1/models?limit=1", "https://x.test/base/v1/models?limit=1&q=a%2Bb"),
+        ("/v1/files/a b", "https://x.test/base/v1/files/a%20b?q=a%2Bb"),
+        ("/v1/files/a%20b", "https://x.test/base/v1/files/a%20b?q=a%2Bb"),
+        ("/v1/files/100%", "https://x.test/base/v1/files/100%25?q=a%2Bb"),
+        ("/v1/files/é", "https://x.test/base/v1/files/%C3%A9?q=a%2Bb"),
+    ])
+    func unusualPathsAreEncoded(path: String, expected: String) async throws {
+        let transport = MockTransport(.response(200, [:], ["{}"]))
+        let client = try client(
+            transport, environment: ["ANTHROPIC_API_KEY": "k", "ANTHROPIC_BASE_URL": "https://x.test/base/"])
+        let _: JSONValue = try await client.send("GET", path, options: .init(query: [.init(name: "q", value: "a+b")]))
+        #expect(transport.requests.first?.url.absoluteString == expected)
+    }
+
+    @Test(arguments: ["v1/models", "", "//other.test/v1/models", "https://other.test/v1/models"])
+    func pathsThatLeaveTheBaseURLThrow(path: String) async throws {
+        let transport = MockTransport(.response(200, [:], ["{}"]))
+        let client = try client(transport)
+        await #expect(throws: AnthropicError.self) {
+            let _: JSONValue = try await client.send("GET", path)
+        }
+        #expect(transport.requests.isEmpty)
+    }
+
     @Test func credentials() async throws {
         func sentKey(_ apiKey: String?, _ environment: [String: String]) async throws -> String? {
             let transport = MockTransport(.response(200, [:], ["{}"]))

@@ -13,8 +13,8 @@ How far to trust each statement:
 ## Status
 
 - The Messages API is typed: `create`, `stream` and `countTokens`, with 287 types generated from the spec. **[V]**
-- 51 tests pass on macOS, in the iOS simulator and on Linux, one slow test is skipped by default, and the thread sanitizer finds no real races (`CLAUDE.md` explains the false ones). They include the Python SDK's streaming expectations. **[V]**
-- Checked by hand against the real API on 2026-12-22 with `claude-haiku-5-5`: chat over several turns, streaming, summarized thinking, parallel tool calls, a tool call after thinking in the same reply, token counting and errors. **[V]**
+- 53 tests pass on macOS, in the iOS simulator and on Linux, one slow test is skipped by default, and the thread sanitizer finds no real races (`CLAUDE.md` explains the false ones). They include the Python SDK's streaming expectations. **[V]**
+- Checked by hand against the real API on 2026-12-21 with `claude-haiku-5-5`: chat over several turns, streaming, summarized thinking, parallel tool calls, a tool call after thinking in the same reply, token counting and errors. **[V]**
 - `Examples/Chat` is a terminal chat that uses all of it.
 - Verified on 2026-12-21 with macOS 27.3, Xcode 27.3 and Swift 6.4.4 on Apple silicon: **[V]**
   - macOS: debug and release builds without warnings, 10 repeated test runs, the thread sanitizer without reports, and 75 seconds of silence.

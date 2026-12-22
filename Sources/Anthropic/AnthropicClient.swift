@@ -114,13 +114,20 @@ public struct AnthropicClient: Sendable {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: true) else {
             throw AnthropicError.configuration("The base URL is not valid.")
         }
+        // Parsing encodes what a path can't hold. Setting such a path directly would stop the process.
+        guard let target = URLComponents(string: path), target.scheme == nil, target.host == nil,
+            target.percentEncodedPath.hasPrefix("/")
+        else { throw AnthropicError.configuration("The path \(path) is not valid. It must start with a slash.") }
         let basePath = components.percentEncodedPath
-        components.percentEncodedPath = (basePath.hasSuffix("/") ? String(basePath.dropLast()) : basePath) + path
-        if !options.query.isEmpty {
-            components.queryItems = (components.queryItems ?? []) + options.query
-            // Left as it is by URLComponents, but servers read it as a space.
-            components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        }
+        components.percentEncodedPath =
+            (basePath.hasSuffix("/") ? String(basePath.dropLast()) : basePath) + target.percentEncodedPath
+
+        var extra = URLComponents()
+        extra.queryItems = options.query.isEmpty ? nil : options.query
+        // Left as it is by URLComponents, but servers read it as a space.
+        let items = extra.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        let queries = [components.percentEncodedQuery, target.percentEncodedQuery, items].compactMap { $0 }
+        if !queries.isEmpty { components.percentEncodedQuery = queries.joined(separator: "&") }
         guard let url = components.url else { throw AnthropicError.configuration("The path \(path) is not valid.") }
 
         var fields: HTTPHeaders = [

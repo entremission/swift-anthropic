@@ -12,21 +12,28 @@ How far to trust each statement:
 
 ## Status
 
-- The Swift package is scaffolded. It builds and its placeholder test passes on Linux. **[V]**
-- No client code is written yet.
-- No git repository has been created in this folder.
+- The client core is written: transport, SSE decoder, errors, retries and client. **[V]**
+- 21 tests pass on Linux, also under the thread sanitizer. A request with an invalid key to the real API returned the expected 401 over TLS. **[V]**
+- No successful call to the real API has been made, because no key was available.
+- Nothing has been built or tested on an Apple platform.
+- There are no typed models yet. Requests and responses are `JSONValue` or the caller's `Codable` types.
 
 ## Decisions
 
-1. The package must support both Linux and Apple platforms.
-2. Development and testing currently happen on Linux only. Nothing has been built or tested on an Apple platform.
-3. Networking sits behind a protocol from the start.
+1. Support Linux and Apple platforms. Development and testing happen on Linux for now.
+2. Minimum macOS 26 and iOS 26. That needs tools version 6.2; 6.1 doesn't have them. **[V]**
+3. Networking sits behind a protocol, `HTTPTransport`.
+4. No dependencies if it can be helped.
+5. Apache License 2.0. Dylan asked for MIT or Apache style; Apache matches the Python SDK, parts of which are ported or copied here.
+6. The project will probably be published. There is no remote yet.
+7. Format and lint with the toolchain's `swift format`.
 
 ## Environment [V]
 
 | Item | Value |
 |---|---|
 | Swift package | `/work/swift-anthropic` |
+| Limit on one command | about 30 s; run long jobs in parts |
 | Python SDK checkout | `/work/anthropic-sdk-python` |
 | Python SDK version | 2.24.0, commit `2cadad6b`, branch `main` |
 | Python SDK source | https://github.com/anthropics/anthropic-sdk-python |
@@ -36,30 +43,11 @@ How far to trust each statement:
 | Python | 3.13.5 (`uv` is not on the path) |
 | Node | `node` and `npx` are present; `docker` is not |
 
-## Scaffolding [V]
+## Package
 
-Created with `swift package init --type library --name Anthropic`. The package name was then changed to `swift-anthropic`.
+`CLAUDE.md` has the layout and commands. Library product and target: `Anthropic`. Test target: `AnthropicTests`.
 
-```
-swift-anthropic/
-├── .gitignore
-├── Package.swift                 tools version 6.4
-├── PORTING.md                    this file
-├── Sources/Anthropic/
-│   └── Anthropic.swift           placeholder hello()
-└── Tests/AnthropicTests/
-    └── AnthropicTests.swift      placeholder test, Swift Testing
-```
-
-- Library product and target: `Anthropic`. Test target: `AnthropicTests`.
-- Both targets enable the upcoming feature `ApproachableConcurrency`.
-- There are no dependencies, and no `platforms:` entry for minimum Apple versions.
-
-```sh
-cd /work/swift-anthropic
-swift build
-swift test
-```
+Both targets enable the upcoming features `NonisolatedNonsendingByDefault` and `InferIsolatedConformances`.
 
 ## Networking on Linux
 
@@ -76,27 +64,19 @@ import FoundationNetworking
 #endif
 ```
 
-So one delegate-based `URLSession` transport may serve both platforms with no dependencies. Not yet tested: cancellation, backpressure, HTTP/2, TLS, proxies, large uploads, and separate connect and idle timeouts.
+`URLSessionTransport` is therefore delegate-based on every platform. Tests cover incremental delivery, cancellation before and during a response, leaving a stream early, timeouts, refused connections and redirects. **[V]**
 
-Sketch of the protocol: **[P]**
+Not covered: backpressure (received data is buffered without a limit), HTTP/2, proxies, and a separate connect timeout. AsyncHTTPClient in a separate target is the fallback if `URLSession` proves inadequate.
 
-```swift
-public protocol HTTPTransport: Sendable {
-    /// Returns once response headers arrive. The body is delivered as it is received.
-    func send(_ request: HTTPRequest) async throws -> HTTPResponse
-}
+### Intended differences from the Python SDK
 
-public struct HTTPResponse: Sendable {
-    public var status: Int
-    public var headers: HTTPHeaders
-    public var body: AsyncThrowingStream<Data, any Error>
-}
-```
-
-- `HTTPRequest`, `HTTPResponse` and `HTTPHeaders` would be the package's own types, so `FoundationNetworking` stays out of the public API.
-- Retries, authentication and error mapping belong above the transport.
-- Tests can use an in-memory transport.
-- AsyncHTTPClient is the fallback if `URLSession` proves inadequate on Linux. It would go in a separate target.
+- Redirects to another origin are not followed.
+- An event cut off by the end of a stream is dropped, as the SSE specification says. The fixtures lack a final blank line, so tests add one.
+- An `error` event in a stream gets its error kind from the API's error type. Python uses the HTTP status, which is 200. **[R]**
+- There is no separate connect timeout; the timeout is the longest wait without data.
+- `ANTHROPIC_PROFILE`, workload identity and on-disk profiles are not supported.
+- The `X-Stainless-*` headers are not sent.
+- The check on long non-streaming requests is not implemented yet.
 
 ## Python SDK overview
 
@@ -242,8 +222,6 @@ In the Python checkout:
 
 ## Proposed design [P]
 
-- Async only, with no synchronous client.
-- One `Sendable` client built on `HTTPTransport`.
 - Separate `create` and `stream` methods, where Python uses a `stream=True` argument.
 - Open enums: known cases plus one that keeps the unknown value.
 - Unions decoded by their `type` field, with an unknown case that keeps the raw JSON.
@@ -253,21 +231,16 @@ In the Python checkout:
 
 ## Next steps
 
-1. Replace the placeholder with `HTTPTransport` and its request, response and header types.
-2. Write the delegate-based `URLSession` transport. Test streaming and cancellation on Linux.
-3. Write an in-memory transport for tests.
-4. Client core: configuration, API key, headers, retries, error mapping.
-5. SSE decoder, tested against the 17 transcripts.
-6. Settle the decoding design, then write the type generator for the stable `messages` schemas.
-7. `messages.create`, then `messages.stream` with accumulation and partial JSON.
-8. Build and test on an Apple platform.
+1. Settle the decoding design (open enums, unions, omitted versus null), then write the type generator for the stable `messages` schemas.
+2. `messages.create`, with the check on long non-streaming requests.
+3. `messages.stream`, with accumulation and partial JSON. Port the expected results for the fixtures.
+4. Try a successful request and stream against the real API, with a key from Dylan.
+5. Build, test and lint on macOS, and build for iOS.
+6. Add continuous integration once there is a remote.
 
 After that: `count_tokens`, `batches`, `models`, `files`, then beta and the helpers.
 
 ## Open questions for Dylan
 
-- Minimum Apple platform versions?
-- Is tools version 6.4 acceptable? It requires Swift 6.4 or later. A lower version would support older toolchains.
-- Are dependencies acceptable, such as AsyncHTTPClient, or should the core have none?
-- Will this be published? That affects the name, license and attribution.
-- Should this folder become a git repository now?
+- Where will the repository be hosted? The README needs its URL for installation.
+- Is the name `swift-anthropic` final?

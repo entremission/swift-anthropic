@@ -11,7 +11,7 @@ let package = Package(
     name: "swift-anthropic",
     platforms: [.macOS(.v26), .iOS(.v26)],
     products: [
-        .library(name: "Anthropic", targets: ["Anthropic"]),
+        .library(name: "Anthropic", targets: ["Anthropic"])
     ],
     targets: [
         .target(name: "Anthropic", swiftSettings: settings),

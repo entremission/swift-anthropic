@@ -11,7 +11,7 @@ This project is not affiliated with or endorsed by Anthropic.
 - Swift 6.2 or later
 - macOS 26, iOS 26 or Linux
 
-Development happens on Linux with Swift 6.4. The package has not been built on an Apple platform yet.
+Development happens on Linux with Swift 6.4. The package has not been built on an Apple platform yet; [MACOS-VERIFICATION.md](MACOS-VERIFICATION.md) describes how to check it.
 
 ## Installation
 
@@ -30,6 +30,8 @@ targets: [
 ```
 
 ## Usage
+
+[EXAMPLES.md](EXAMPLES.md) covers every public interface. For Amazon Bedrock, see [BEDROCK.md](BEDROCK.md).
 
 Set `ANTHROPIC_API_KEY`, or pass `apiKey:` to the client. Don't ship an API key inside an app: anyone can extract it. Send requests through your own server instead.
 

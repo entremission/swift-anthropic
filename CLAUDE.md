@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Unofficial Swift client for the Anthropic API, ported from the Anthropic Python SDK. `PORTING.md` has the status, research on the Python SDK, decisions and next steps. Read it before starting new work, and update it when any of those change.
+Unofficial Swift client for the Anthropic API, ported from the Anthropic Python SDK. `PORTING.md` has the status, research on the Python SDK, decisions and next steps. Read it before starting new work, and update it when any of those change. `EXAMPLES.md` documents every public interface: update it with the API, and compile and run what you change. `MACOS-VERIFICATION.md` is for checking on a Mac, and `BEDROCK.md` for Amazon Bedrock.
 
 ## Commands
 
@@ -52,6 +52,10 @@ In `Tests/AnthropicTests`, `Support.swift` has `MockTransport` for client tests 
 ## Things to know
 
 - `URLSession.bytes(for:)` doesn't exist on Linux, so the transport uses a delegate. Files that use `URLSession` need `#if canImport(FoundationNetworking)`.
+- All `URLSessionTransport`s share one `URLSession` that is never invalidated. On Linux, tearing down a session that made HTTPS requests crashes the process. Plain HTTP doesn't show it, so the tests can't catch it.
+- `URLSession` on Linux drops the body when it follows a redirect, so the transport follows same-origin redirects itself.
+- On Linux the thread sanitizer reports false races for `Mutex` from `Synchronization`, even in a minimal correct program. To check, replace it with an `NSLock` wrapper in a temporary copy: that reported none in December 2026.
+- `/work` is shared with Dylan's Mac. Use `--scratch-path` there, because `.build` holds Linux output.
 - `FoundationNetworking` types stay out of the public API.
 - Retries, authentication and error mapping belong in the client, not in a transport.
 - A cancelled `AsyncThrowingStream` ends as if it were complete. Call `Task.checkCancellation()` after reading one, or cut-off data passes for whole data.

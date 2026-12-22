@@ -13,7 +13,7 @@ How far to trust each statement:
 ## Status
 
 - The Messages API is typed: `create`, `stream` and `countTokens`, with 287 types generated from the spec. **[V]**
-- 50 tests pass on Linux, also under the thread sanitizer. They include the Python SDK's streaming expectations. **[V]**
+- 51 tests pass on Linux, one slow test is skipped by default, and the thread sanitizer finds no real races (`CLAUDE.md` explains the false ones). They include the Python SDK's streaming expectations. **[V]**
 - Checked by hand against the real API on 2026-12-22 with `claude-haiku-5-5`: chat over several turns, streaming, summarized thinking, parallel tool calls, a tool call after thinking in the same reply, token counting and errors. **[V]**
 - `Examples/Chat` is a terminal chat that uses all of it.
 - Nothing has been built or tested on an Apple platform.
@@ -74,7 +74,7 @@ Not covered: backpressure (received data is buffered without a limit), HTTP/2, p
 
 ### Intended differences from the Python SDK
 
-- Redirects to another origin are not followed.
+- Redirects to another origin are not followed. Those within the origin are, by the transport itself.
 - An event cut off by the end of a stream is dropped, as the SSE specification says. The fixtures lack a final blank line, so tests add one.
 - An `error` event in a stream gets its error kind from the API's error type. Python uses the HTTP status, which is 200. **[R]**
 - There is no separate connect timeout; the timeout is the longest wait without data.
@@ -227,9 +227,10 @@ In the Python checkout:
 
 ## Next steps
 
-1. Build, test and lint on macOS, and build for iOS.
-2. Add continuous integration once there is a remote.
-3. Add typed `models`, `batches` and `files` if a harness needs them. The generator's `ROOTS` decides which types exist.
+1. Verify on macOS and iOS, following `MACOS-VERIFICATION.md`.
+2. Try a real request on Amazon Bedrock, following `BEDROCK.md`. A made-up key got the expected errors from both endpoints.
+3. Add continuous integration once there is a remote.
+4. Add typed `models`, `batches` and `files` if a harness needs them. The generator's `ROOTS` decides which types exist.
 
 Later, only if needed: beta endpoints, structured output, credential profiles, and cloud clients as separate targets. For live checks, ask Dylan for a key.
 

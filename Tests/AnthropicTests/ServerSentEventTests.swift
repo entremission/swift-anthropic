@@ -28,7 +28,7 @@ import Testing
         #expect(decode("data: a\u{2028}b\u{85}c\n\n") == [ServerSentEvent(name: nil, data: "a\u{2028}b\u{85}c")])
     }
 
-    static let fixtureFolder = Bundle.module.bundleURL.appending(path: "Fixtures")
+    static let fixtureFolder = (Bundle.module.resourceURL ?? Bundle.module.bundleURL).appending(path: "Fixtures")
     static let fixtures = ((try? FileManager.default.contentsOfDirectory(atPath: fixtureFolder.path)) ?? []).sorted()
 
     @Test func fixturesAreBundled() {

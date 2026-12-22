@@ -11,23 +11,20 @@ import Synchronization
 /// Redirects to another origin are not followed, so that credentials and prompts stay with the host
 /// they were sent to; the 3xx response is returned instead.
 public final class URLSessionTransport: HTTPTransport {
-    private let session: URLSession
-    private let delegate = SessionDelegate()
-
-    public init() {
+    /// Shared by all transports and never invalidated: on Linux, Foundation crashes when a session that has made
+    /// HTTPS requests is torn down. Sharing it also lets clients reuse each other's connections.
+    private static let delegate = SessionDelegate()
+    private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         // The default of 6 would make further requests wait behind long-running streams.
         configuration.httpMaximumConnectionsPerHost = 100
-        session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
-    }
+        return URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+    }()
 
-    deinit {
-        // A session keeps its delegate alive until it is invalidated. Running requests still finish.
-        session.finishTasksAndInvalidate()
-    }
+    public init() {}
 
     public func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         var request = request
@@ -69,13 +66,13 @@ public final class URLSessionTransport: HTTPTransport {
         urlRequest.timeoutInterval = request.timeout / .seconds(1)
         for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
 
-        let task = session.dataTask(with: urlRequest)
+        let task = Self.session.dataTask(with: urlRequest)
         let exchange = Exchange(task: task)
-        delegate.add(exchange)
+        Self.delegate.add(exchange)
 
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                if exchange.start(continuation) { task.resume() } else { delegate.remove(task) }
+                if exchange.start(continuation) { task.resume() } else { Self.delegate.remove(task) }
             }
         } onCancel: {
             exchange.finish(throwing: CancellationError())

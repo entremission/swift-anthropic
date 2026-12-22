@@ -1,6 +1,6 @@
 # Verifying on macOS
 
-Instructions for a coding agent, or a person, checking this package on a Mac. Everything so far was built and tested on Linux (Swift 6.4.4, aarch64). **Nothing has run on an Apple platform.** The goal is to find out what differs, fix it, and record the result.
+Instructions for a coding agent, or a person, checking this package on a Mac. All steps passed on 2026-12-21 with macOS 27.3, Xcode 27.3 and Swift 6.4.4; `PORTING.md` has the details and what wasn't covered. Repeat them after changing the transport, or for a new version of macOS or Xcode. The goal is to find out what differs, fix it, and record the result.
 
 Read `CLAUDE.md` first for the project's rules.
 
@@ -8,18 +8,11 @@ Read `CLAUDE.md` first for the project's rules.
 
 | What | Path |
 |---|---|
-| Package on the Mac | Probably `/Volumes/Work/swift-anthropic` |
-| Python SDK on the Mac, the reference for behaviour | Probably `/Volumes/Work/anthropic-sdk-python` |
-| The same folders in the Linux container | `/work/swift-anthropic`, `/work/anthropic-sdk-python` |
+| Package on the Mac | `~/GitHub/swift-anthropic`, a separate clone |
+| Package and Python SDK in the Linux container | `/work/swift-anthropic`, `/work/anthropic-sdk-python` |
 | Mac build output | `/tmp/swift-anthropic-mac` |
 
-The Mac paths are inferred from the container's mount table. Confirm them:
-
-```sh
-cd /Volumes/Work/swift-anthropic && git status && git log --oneline -5
-```
-
-**Always pass `--scratch-path` on the Mac** when you work in the shared folder. `.build` and `Examples/Chat/.build` hold Linux output, and both systems would write to them. A separate `git clone` avoids this.
+If you work in a folder shared with the container instead, **always pass `--scratch-path`**. `.build` and `Examples/Chat/.build` hold Linux output there, and both systems would write to them.
 
 ## Requirements
 
@@ -60,7 +53,7 @@ On Linux the sanitizer reports false races, because it doesn't understand Swift'
 ANTHROPIC_TEST_SILENCE=75 swift test --scratch-path /tmp/swift-anthropic-mac --filter longSilenceIsAllowed
 ```
 
-This takes 75 seconds. It shows that a request's own timeout applies, and not the session's default of 60 seconds. On Linux it has run with only 8 seconds, so it is unproven there too.
+This takes 75 seconds. It shows that a request's own timeout applies, and not the session's default of 60 seconds. It has passed on macOS and Linux.
 
 ### 4. iOS
 
@@ -71,7 +64,7 @@ xcrun simctl list devices available
 xcodebuild test -scheme SCHEME -destination 'platform=iOS Simulator,name=DEVICE' -derivedDataPath /tmp/swift-anthropic-ios
 ```
 
-Take `SCHEME` from the first command and `DEVICE` from the third. The device build must pass. The tests should pass in the simulator too, including those that use a server on localhost.
+`SCHEME` is `swift-anthropic`. Take `DEVICE` from the third command; if several have the same name, use `id=` instead of `name=`. Add `CODE_SIGNING_ALLOWED=NO` to the device build. The device build must pass. The tests should pass in the simulator too, including those that use a server on localhost.
 
 ### 5. Lint
 
@@ -100,6 +93,15 @@ Then check with a small temporary program outside the repository:
 3. Ten streams at once from one client all finish.
 4. Cancelling a stream throws `CancellationError` promptly.
 
+### 7. In a macOS app
+
+This is the main use of the package. Outside the repository, make a small SwiftUI app with the App Sandbox, the hardened runtime, the `com.apple.security.network.client` entitlement and main-actor default isolation. Start its executable directly, so that it gets `ANTHROPIC_API_KEY` from the environment. Check that:
+
+1. It compiles without concurrency warnings.
+2. A reply streams into a view model in pieces, and the main thread stays responsive.
+3. Stopping a stream partway throws `CancellationError`, and another message can be sent afterwards.
+4. Without the entitlement, a request throws `AnthropicError.connection` instead of hanging.
+
 ## Where differences are likely
 
 `URLSession` on Linux is a separate implementation, so begin with `Sources/Anthropic/URLSessionTransport.swift`.
@@ -113,7 +115,7 @@ Then check with a small temporary program outside the repository:
 | Timeouts | Step 3, and `silenceTimesOut` | Set `configuration.timeoutIntervalForRequest` to a high value |
 | Plain HTTP | App Transport Security may block the test server, most likely in the iOS simulator | Allow local networking for the tests only. Never weaken it in the library |
 | Fixtures | `fixturesAreBundled` expects 17. Xcode places resources differently from `swift build` | See `fixtureFolder` in `ServerSentEventTests.swift` |
-| Test server | `LocalServer` in `Support.swift` has Darwin branches that have never been compiled | Fix it under `#if canImport(Darwin)` |
+| Test server | `LocalServer` in `Support.swift` has Darwin branches. Without `SO_NOSIGPIPE`, a client that disconnects kills the test process | Fix it under `#if canImport(Darwin)` |
 
 ## Making patches
 
@@ -128,11 +130,11 @@ You may patch what fails.
 
 ## Report
 
-Update the status in `PORTING.md` with what was verified, on which versions. Correct the README's requirements section, which says the package hasn't been built on an Apple platform. Then give Dylan:
+Update the status in `PORTING.md` with what was verified, on which versions. Keep the versions in the README's requirements section up to date. Then give Dylan:
 
 - the versions of macOS, Xcode and Swift
 - the result of each step, with the full output of failures
 - each patch, with its cause
 - anything you skipped, and why
 
-It is verified when steps 1 to 4 and 6 pass and Linux still passes.
+It is verified when steps 1 to 4, 6 and 7 pass and Linux still passes.

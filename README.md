@@ -11,7 +11,9 @@ This project is not affiliated with or endorsed by Anthropic.
 - Swift 6.2 or later
 - macOS 26, iOS 26 or Linux
 
-Development happens on Linux with Swift 6.4. The package has not been built on an Apple platform yet; [MACOS-VERIFICATION.md](MACOS-VERIFICATION.md) describes how to check it.
+Tested with Swift 6.4.4 on macOS 27.3, in the iOS 27.3 simulator and on Linux. It has not been run on an iPhone or iPad, or on macOS 26 or iOS 26. [MACOS-VERIFICATION.md](MACOS-VERIFICATION.md) describes the checks.
+
+A sandboxed macOS app needs the outgoing network entitlement, `com.apple.security.network.client` ("Outgoing Connections (Client)" in Xcode). Without it, requests fail with `AnthropicError.connection` and a misleading message that the hostname could not be found.
 
 ## Installation
 

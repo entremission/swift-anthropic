@@ -19,7 +19,7 @@ python3 Scripts/generate_types.py ../anthropic-sdk-python/scripts/mock-spec.json
 
 ## Rules
 
-- Support Linux and Apple platforms (macOS 26, iOS 26). Work happens on Linux, so don't claim that Apple platforms were tested unless they were.
+- Support Linux and Apple platforms (macOS 26, iOS 26). The first and main use is a macOS app; iOS comes second. Only claim that a platform was tested if it was.
 - No package dependencies.
 - Keep the client lightweight, and no more ambitious than the Python SDK. It is used in harnesses; it is not one. There is no loop that runs tools.
 - Never edit `Sources/Anthropic/Generated/`. Change `Scripts/generate_types.py` and run it.
@@ -55,7 +55,11 @@ In `Tests/AnthropicTests`, `Support.swift` has `MockTransport` for client tests 
 - All `URLSessionTransport`s share one `URLSession` that is never invalidated. On Linux, tearing down a session that made HTTPS requests crashes the process. Plain HTTP doesn't show it, so the tests can't catch it.
 - `URLSession` on Linux drops the body when it follows a redirect, so the transport follows same-origin redirects itself.
 - On Linux the thread sanitizer reports false races for `Mutex` from `Synchronization`, even in a minimal correct program. To check, replace it with an `NSLock` wrapper in a temporary copy: that reported none in December 2026.
-- `/work` is shared with Dylan's Mac. Use `--scratch-path` there, because `.build` holds Linux output.
+- On macOS the thread sanitizer reports nothing for this code, so treat a report there as real.
+- In the Linux container, `/work` is shared with Dylan's Mac. Use `--scratch-path` when both use that folder, because `.build` holds Linux output.
+- To test on Linux from a Mac: `docker run --rm -v "$PWD":/src:ro -w /src swift:6.4 swift test --scratch-path /tmp/build`.
+- A suite's `.timeLimit` takes precedence over a longer one on its test.
+- A sandboxed macOS app without the `com.apple.security.network.client` entitlement gets `AnthropicError.connection`, saying that the hostname could not be found.
 - `FoundationNetworking` types stay out of the public API.
 - Retries, authentication and error mapping belong in the client, not in a transport.
 - A cancelled `AsyncThrowingStream` ends as if it were complete. Call `Task.checkCancellation()` after reading one, or cut-off data passes for whole data.

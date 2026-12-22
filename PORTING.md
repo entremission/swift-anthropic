@@ -14,7 +14,7 @@ How far to trust each statement:
 
 - The client core is written: transport, SSE decoder, errors, retries and client. **[V]**
 - 21 tests pass on Linux, also under the thread sanitizer. A request with an invalid key to the real API returned the expected 401 over TLS. **[V]**
-- No successful call to the real API has been made, because no key was available.
+- Checked by hand against the real API on 2026-12-22 with `claude-haiku-5-5`: listing models, a message, a stream that arrived incrementally, and a 400 error. **[V]**
 - Nothing has been built or tested on an Apple platform.
 - There are no typed models yet. Requests and responses are `JSONValue` or the caller's `Codable` types.
 
@@ -234,7 +234,7 @@ In the Python checkout:
 1. Settle the decoding design (open enums, unions, omitted versus null), then write the type generator for the stable `messages` schemas.
 2. `messages.create`, with the check on long non-streaming requests.
 3. `messages.stream`, with accumulation and partial JSON. Port the expected results for the fixtures.
-4. Try a successful request and stream against the real API, with a key from Dylan.
+4. Check the typed methods against the real API. Ask Dylan for a key, and pass it only as an environment variable.
 5. Build, test and lint on macOS, and build for iOS.
 6. Add continuous integration once there is a remote.
 

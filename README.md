@@ -2,7 +2,7 @@
 
 An unofficial Swift client for the [Anthropic API](https://docs.anthropic.com), for macOS, iOS and Linux. It has no dependencies beyond Foundation.
 
-> **Early development.** The client core works: requests, streaming, retries and errors. There are no typed models or `messages.create` method yet, so requests and responses are `JSONValue` or your own `Codable` types. The API will change.
+> **Early development.** The Messages API works: chat, streaming, tool calling, thinking and token counting. Other endpoints have no typed methods yet. The API of this package may still change.
 
 This project is not affiliated with or endorsed by Anthropic.
 
@@ -38,38 +38,113 @@ import Anthropic
 
 let client = try AnthropicClient()
 
-let body: JSONValue = [
-    "model": "claude-opus-5-6",
-    "max_tokens": 1024,
-    "messages": [["role": "user", "content": "Hello, Claude"]],
-]
-let message: JSONValue = try await client.send("POST", "/v1/messages", body: body)
-print(message)
+let message = try await client.messages.create(
+    MessageCreateParams(model: .claudeOpus5_6, messages: [.user(text: "Hello, Claude")], maxTokens: 1024))
+print(message.text)
+```
+
+To continue a conversation, send all of it again. `MessageParam(message)` turns a reply into a message to send:
+
+```swift
+var params = MessageCreateParams(
+    model: .claudeOpus5_6, messages: [.user(text: "Name a river.")], maxTokens: 1024, system: "Be brief.")
+let reply = try await client.messages.create(params)
+
+params.messages += [try MessageParam(reply), .user(text: "How long is it?")]
+print(try await client.messages.create(params).text)
 ```
 
 ### Streaming
 
-Set `stream` in the body and call `stream`. Leaving the loop or cancelling the task closes the connection.
+`messages.stream` takes the same parameters. Leaving the loop or cancelling the task closes the connection.
 
 ```swift
-let body: JSONValue = [
-    "model": "claude-opus-5-6",
-    "max_tokens": 1024,
-    "stream": true,
-    "messages": [["role": "user", "content": "Hello, Claude"]],
-]
-let events = try await client.stream("POST", "/v1/messages", body: body, of: JSONValue.self)
-for try await event in events {
-    if let text = event["delta"]?["text"]?.stringValue { print(text, terminator: "") }
+let stream = try await client.messages.stream(params)
+for try await event in stream {
+    switch event {
+    case .text(_, let text): print(text, terminator: "")
+    case .messageStop(let message): print("\nUsed \(message.usage.outputTokens) tokens")
+    default: break
+    }
 }
+```
+
+If you only want the whole reply, call `stream.finalMessage()` instead of iterating. Long replies need streaming: `create` throws when `maxTokens` is above 21,333, unless you set a timeout.
+
+### Thinking
+
+Set `display` to `.summarized` to see the model's thinking. Without it, thinking blocks have a signature but no text.
+
+```swift
+params.thinking = .adaptive(.init(display: .summarized))
+for try await event in try await client.messages.stream(params) {
+    if case .thinking(_, let thinking) = event { print(thinking, terminator: "") }
+}
+```
+
+A thinking block is signed for the conversation it came from. The API rejects it with a 400 error if the system prompt, the tools or the messages before it have changed since. If you change any of them partway through, remove the `.thinking` and `.redactedThinking` blocks from earlier replies first.
+
+### Tools
+
+Describe your tools, run the ones the model calls, and send back the results. Run them only when `stopReason` is `.toolUse`: a reply that was cut off can hold incomplete calls.
+
+```swift
+struct WeatherInput: Decodable { var city: String }
+
+let schema: JSONValue = [
+    "type": "object",
+    "properties": ["city": ["type": "string"]],
+    "required": ["city"],
+]
+params.tools = [
+    .custom(Tool(name: "get_weather", inputSchema: try schema.decoded(), description: "Returns the weather in a city."))
+]
+params.messages = [.user(text: "Think about which is farther north, Oslo or Rome, then get the weather there.")]
+
+var answer = try await client.messages.create(params)
+while answer.stopReason == .toolUse {
+    let results = answer.toolUses.map { toolUse -> ContentBlockParam in
+        do {
+            let input: WeatherInput = try toolUse.decodedInput()
+            return .toolResult(id: toolUse.id, content: .string("Sunny in \(input.city)"))
+        } catch {
+            return .toolResult(id: toolUse.id, content: .string("\(error)"), isError: true)
+        }
+    }
+    params.messages += [try MessageParam(answer), .user(blocks: results)]
+    answer = try await client.messages.create(params)
+}
+print(answer.text)
+```
+
+[`Examples/Chat`](Examples/Chat) is a small terminal chat that combines all of this.
+
+### Counting tokens
+
+```swift
+let count = try await client.messages.countTokens(
+    MessageCountTokensParams(
+        messages: params.messages, model: params.model, system: params.system, thinking: params.thinking,
+        tools: params.tools))
+print(count.inputTokens)
+```
+
+### New and untyped features
+
+Values that this package doesn't know yet don't break it. New kinds of content arrive as `.unknown` with their JSON, and new fields are in `additionalFields`, which also sends fields that have no property here. `nil` leaves a field out; put `.null` in `additionalFields` to send a null.
+
+For endpoints without a typed method, use `send` and `stream` on the client with `JSONValue` or your own `Codable` types:
+
+```swift
+let models: JSONValue = try await client.send("GET", "/v1/models")
+print(models)
 ```
 
 ### Errors
 
 ```swift
 do {
-    let models: JSONValue = try await client.send("GET", "/v1/models")
-    print(models)
+    print(try await client.messages.create(params).text)
 } catch AnthropicError.status(let error) where error.kind == .rateLimit {
     print("Rate limited. Request ID: \(error.requestID ?? "none")")
 }

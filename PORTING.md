@@ -12,11 +12,11 @@ How far to trust each statement:
 
 ## Status
 
-- The client core is written: transport, SSE decoder, errors, retries and client. **[V]**
-- 21 tests pass on Linux, also under the thread sanitizer. A request with an invalid key to the real API returned the expected 401 over TLS. **[V]**
-- Checked by hand against the real API on 2026-12-22 with `claude-haiku-5-5`: listing models, a message, a stream that arrived incrementally, and a 400 error. **[V]**
+- The Messages API is typed: `create`, `stream` and `countTokens`, with 287 types generated from the spec. **[V]**
+- 50 tests pass on Linux, also under the thread sanitizer. They include the Python SDK's streaming expectations. **[V]**
+- Checked by hand against the real API on 2026-12-22 with `claude-haiku-5-5`: chat over several turns, streaming, summarized thinking, parallel tool calls, a tool call after thinking in the same reply, token counting and errors. **[V]**
+- `Examples/Chat` is a terminal chat that uses all of it.
 - Nothing has been built or tested on an Apple platform.
-- There are no typed models yet. Requests and responses are `JSONValue` or the caller's `Codable` types.
 
 ## Decisions
 
@@ -27,6 +27,10 @@ How far to trust each statement:
 5. Apache License 2.0. Dylan asked for MIT or Apache style; Apache matches the Python SDK, parts of which are ported or copied here.
 6. The project will probably be published. There is no remote yet.
 7. Format and lint with the toolchain's `swift format`.
+8. The client stays lightweight, and no more ambitious than the Python SDK. Harnesses are separate projects, so there is no loop that runs tools.
+9. Decoding fails only when something essential is missing.
+10. Request fields have no separate null state. `nil` omits a field, and `additionalFields` can send a null.
+11. Types are generated and committed. The generator is Python, needed only for development.
 
 ## Environment [V]
 
@@ -76,7 +80,10 @@ Not covered: backpressure (received data is buffered without a limit), HTTP/2, p
 - There is no separate connect timeout; the timeout is the longest wait without data.
 - `ANTHROPIC_PROFILE`, workload identity and on-disk profiles are not supported.
 - The `X-Stainless-*` headers are not sent.
-- The check on long non-streaming requests is not implemented yet.
+- The lower token limits for Bedrock and Vertex model names are left out of the check on long non-streaming requests.
+- Tool input is parsed when its block ends, not on every piece, which would take quadratic time.
+- A stream that ends without `message_stop` throws.
+- Stream events carry the new piece, not a snapshot of the block so far.
 
 ## Python SDK overview
 
@@ -179,8 +186,6 @@ Lookup order: status plus `error.details.error_code`, then status, then `Interna
 - Requests distinguish an omitted key from an explicit `null`.
 - About 473 stable response models and 269 stable request types; 1,176 and 624 for beta.
 
-Swift's synthesized `Codable` throws on missing required fields, drops unknown fields and rejects unknown enum values. This has to be designed before generating types.
-
 ### Endpoints [R]
 
 There are 488: 139 stable and 349 beta. Only GET, POST and DELETE are used; updates are POST.
@@ -220,25 +225,13 @@ In the Python checkout:
 - `tests/fixtures/fable-fallback/`: 3 `.sse` files. **[R]**
 - `scripts/mock`: runs the Steady mock server on `127.0.0.1:4010` from the spec. It installs `@stdy/cli` with `npm ci`, so it needs `npm` and network access. **[V]** by reading; it has not been run here.
 
-## Proposed design [P]
-
-- Separate `create` and `stream` methods, where Python uses a `stream=True` argument.
-- Open enums: known cases plus one that keeps the unknown value.
-- Unions decoded by their `type` field, with an unknown case that keeps the raw JSON.
-- A three-state field (omitted, null, value) only where the API needs it.
-- Generated types committed to the repository, in their own directory.
-- Cloud clients as separate optional targets.
-
 ## Next steps
 
-1. Settle the decoding design (open enums, unions, omitted versus null), then write the type generator for the stable `messages` schemas.
-2. `messages.create`, with the check on long non-streaming requests.
-3. `messages.stream`, with accumulation and partial JSON. Port the expected results for the fixtures.
-4. Check the typed methods against the real API. Ask Dylan for a key, and pass it only as an environment variable.
-5. Build, test and lint on macOS, and build for iOS.
-6. Add continuous integration once there is a remote.
+1. Build, test and lint on macOS, and build for iOS.
+2. Add continuous integration once there is a remote.
+3. Add typed `models`, `batches` and `files` if a harness needs them. The generator's `ROOTS` decides which types exist.
 
-After that: `count_tokens`, `batches`, `models`, `files`, then beta and the helpers.
+Later, only if needed: beta endpoints, structured output, credential profiles, and cloud clients as separate targets. For live checks, ask Dylan for a key.
 
 ## Open questions for Dylan
 

@@ -22,7 +22,8 @@ swift format lint --strict --recursive Package.swift Sources Tests
 - Keep the tools version at 6.2, the lowest that has the 26 platforms.
 - Format and lint with the toolchain's `swift format`; settings are in `.swift-format`.
 - Tests use Swift Testing and never call the real API.
-- Never commit API keys.
+- For live testing by hand, use the current Haiku model (`claude-haiku-5-5` as of December 2026) with a low `max_tokens` to keep costs down. Use another model only when the test needs it.
+- Never commit API keys. Pass them only as environment variables.
 
 ## Layout
 

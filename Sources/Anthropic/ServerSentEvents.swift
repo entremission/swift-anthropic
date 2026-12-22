@@ -56,7 +56,7 @@ struct ServerSentEventDecoder {
 /// The events of a streaming response, decoded as they arrive.
 ///
 /// Iterate it once. Stopping early, or cancelling the task that reads it, closes the connection.
-public struct EventStream<Event: Decodable>: AsyncSequence {
+public struct EventStream<Event: Decodable>: AsyncSequence, Sendable {
     /// The ID to quote to Anthropic support.
     public let requestID: String?
     let response: HTTPResponse

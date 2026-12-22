@@ -12,7 +12,7 @@ What was checked on 2026-12-22, with a Bedrock API key in `us-east-1`, on macOS:
 
 ## With an API key
 
-1. In the AWS console, get access to the model and generate a [Bedrock API key](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html). For `bedrock-mantle`, its IAM identity needs `bedrock-mantle:CallWithBearerToken` and `bedrock-mantle:CreateInference`, and `bedrock-mantle:CountTokens` to count tokens.
+1. In the AWS console, get access to the model and generate a [Bedrock API key](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html), or [create one with the AWS CLI](#creating-a-key-with-the-aws-cli).
 2. Put the key in `AWS_BEARER_TOKEN_BEDROCK`, the name AWS uses. This package doesn't read that variable itself.
 3. Create the client:
 
@@ -34,6 +34,74 @@ print(try await client.messages.create(params).text)
 `?? ""` makes a missing key an error. With nil, the client would use `ANTHROPIC_API_KEY` and send your Anthropic key to AWS.
 
 Streaming, tools and thinking use the same calls as in [EXAMPLES.md](EXAMPLES.md).
+
+## Creating a key with the AWS CLI
+
+A long-term Bedrock API key belongs to an IAM user. Give that user only what inference needs, so that a leaked key can't manage anything.
+
+```sh
+aws iam create-user --user-name bedrock-inference
+
+cat > bedrock-inference.json <<'EOF'
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Runtime",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:CallWithBearerToken",
+        "bedrock:InvokeModel",
+        "bedrock:InvokeModelWithResponseStream"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "Mantle",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock-mantle:CallWithBearerToken",
+        "bedrock-mantle:CreateInference",
+        "bedrock-mantle:CountTokens",
+        "bedrock-mantle:Get*",
+        "bedrock-mantle:List*"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+EOF
+aws iam put-user-policy --user-name bedrock-inference --policy-name bedrock-inference \
+    --policy-document file://bedrock-inference.json
+
+export AWS_BEARER_TOKEN_BEDROCK=$(aws iam create-service-specific-credential \
+    --user-name bedrock-inference --service-name bedrock.amazonaws.com --credential-age-days 30 \
+    --query ServiceSpecificCredential.ServiceCredentialSecret --output text)
+```
+
+- **This policy hasn't been run as written.** Its action names come from AWS's managed policies and from the error that a missing `bedrock-mantle:CountTokens` gave. The checks at the top of this file used a key whose user had AWS's managed policies. Do the [first check](#first-check) with a key made this way.
+- Drop the statement for the endpoint you don't use. `Get*` and `List*` are for listing models.
+- The last command puts the key in the variable without showing it. The key can't be read again later, so store it somewhere safe if another machine needs it.
+- `--credential-age-days` makes the key expire. Without it, the key never does.
+- The account must already have access to the model. The first use of an Anthropic model in an account can need Marketplace permissions that this policy leaves out, so make that first request as an administrator.
+
+AWS's managed policies are quicker to attach, with `aws iam attach-user-policy`, and wider:
+
+| Policy | Allows |
+|---|---|
+| `AmazonBedrockMantleInferenceAccess` | Inference on `bedrock-mantle`, but not `CountTokens` |
+| `AmazonBedrockLimitedAccess` | Inference on both endpoints, and creating or deleting guardrails, custom models and jobs. Not `CountTokens` on `bedrock-mantle` |
+| `AmazonBedrockMantleFullAccess`, `AmazonBedrockFullAccess` | Everything in the service. `CountTokens` worked with `AmazonBedrockMantleFullAccess` |
+
+To revoke a key, or to remove the user:
+
+```sh
+aws iam list-service-specific-credentials --user-name bedrock-inference
+aws iam delete-service-specific-credential --user-name bedrock-inference \
+    --service-specific-credential-id THE_ID_FROM_THE_LIST
+aws iam delete-user-policy --user-name bedrock-inference --policy-name bedrock-inference
+aws iam delete-user --user-name bedrock-inference
+```
 
 ## Which endpoint
 
